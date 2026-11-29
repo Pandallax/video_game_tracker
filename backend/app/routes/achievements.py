@@ -33,6 +33,19 @@ async def get_mythic_status(game_id: int):
     return mythic_status(game_id, achievements)
 
 
+@router.get("/mythic-status/bulk", response_model=list[MythicStatus])
+async def get_mythic_status_bulk():
+    """Mythic status for every game with at least one achievement recorded
+    (a game with none can never be Mythic, so it's left out)."""
+    rows = await baserow_client.list_rows(f.TABLE_ACHIEVEMENTS)
+    by_game: dict[int, list[AchievementOut]] = {}
+    for row in rows:
+        out = achievement_row_to_out(row)
+        if out.game_id is not None:
+            by_game.setdefault(out.game_id, []).append(out)
+    return [mythic_status(game_id, achievements) for game_id, achievements in by_game.items()]
+
+
 @router.post("", response_model=AchievementOut, status_code=201)
 async def create_achievement(body: AchievementCreate):
     values = {

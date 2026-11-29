@@ -38,6 +38,9 @@ export const listAchievements = (gameId: number) => api.get<Achievement[]>(`/ach
 export const getMythicStatus = (gameId: number) =>
   api.get<MythicStatus>(`/achievements/mythic-status?game_id=${gameId}`)
 
+/** Mythic status for every game that has at least one achievement recorded. */
+export const getMythicStatusBulk = () => api.get<MythicStatus[]>('/achievements/mythic-status/bulk')
+
 export const createAchievement = (body: AchievementCreate) => api.post<Achievement>('/achievements', body)
 
 export const updateAchievement = (id: number, body: AchievementUpdate) =>

@@ -376,6 +376,55 @@ button {
   cursor: progress;
 }
 
+/* ---- Cover overlays: Mythic crown, photo-remove button ---- */
+
+.cover-wrap {
+  position: relative;
+  display: block;
+}
+
+.mythic-badge {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  line-height: 1;
+  background: radial-gradient(circle at 30% 30%, #fff3c4, #e0a526 55%, #8a5d0a);
+  border: 1px solid #f6d27a;
+  box-shadow: 0 0 8px rgba(255, 200, 80, 0.75), 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.mythic-badge-thumb {
+  top: -0.3rem;
+  right: -0.3rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  font-size: 0.6rem;
+}
+
+.mythic-badge-card {
+  top: 0.4rem;
+  right: 0.4rem;
+  width: 2rem;
+  height: 2rem;
+  font-size: 1.15rem;
+}
+
+.cover-remove {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: rgba(15, 17, 21, 0.75);
+  border-radius: 50%;
+}
+
 .link-button {
   background: none;
   color: #aab2c0;

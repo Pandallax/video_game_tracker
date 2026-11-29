@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { estimateValue, getGame, listGames, type Game, type Platform } from '../api/games'
+import { getMythicStatusBulk } from '../api/achievements'
 import { Cover } from '../components/Cover'
 import { GamePicker } from '../components/GamePicker'
 import { CopyDetailsForm, detailsToValues, emptyDetails, type CopyDetails } from '../components/CopyDetailsForm'
@@ -18,6 +19,16 @@ import {
 } from '../api/copies'
 
 type Filter = '' | CopyStatus | 'needs'
+type ViewMode = 'table' | 'cards'
+const VIEW_STORAGE_KEY = 'copies-view'
+
+const loadView = (): ViewMode => {
+  try {
+    return localStorage.getItem(VIEW_STORAGE_KEY) === 'cards' ? 'cards' : 'table'
+  } catch {
+    return 'table'
+  }
+}
 
 export function CopiesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -28,6 +39,9 @@ export function CopiesPage() {
   const [games, setGames] = useState<Game[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<Filter>(searchParams.get('filter') === 'needs' ? 'needs' : '')
+  const [searchInput, setSearchInput] = useState('')
+  const [view, setView] = useState<ViewMode>(loadView)
+  const [mythicByGame, setMythicByGame] = useState<Map<number, boolean>>(new Map())
   const [uploadingId, setUploadingId] = useState<number | null>(null)
   const [photoError, setPhotoError] = useState('')
   const [editing, setEditing] = useState<Copy | null>(null)
@@ -50,7 +64,19 @@ export function CopiesPage() {
   useEffect(() => {
     listGames().then(setGames)
     refresh().finally(() => setLoading(false))
+    getMythicStatusBulk()
+      .then((statuses) => setMythicByGame(new Map(statuses.map((s) => [s.game_id, s.achieved]))))
+      .catch(() => undefined)
   }, [refresh])
+
+  const changeView = (next: ViewMode) => {
+    setView(next)
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, next)
+    } catch {
+      // Storage unavailable (private window etc.): the choice just isn't remembered.
+    }
+  }
 
   // Arriving from a UPC scan: start with that game selected.
   useEffect(() => {
@@ -161,6 +187,7 @@ export function CopiesPage() {
   }
 
   const needsCount = copies.filter((c) => c.needs_price || (c.needs_condition && c.status !== 'Sold')).length
+  const search = searchInput.trim().toLowerCase()
   const shown = copies
     .filter((c) =>
       filter === 'needs'
@@ -169,7 +196,38 @@ export function CopiesPage() {
           ? c.status === filter
           : true,
     )
+    .filter(
+      (c) =>
+        !search ||
+        c.game_title?.toLowerCase().includes(search) ||
+        c.copy_id.toLowerCase().includes(search) ||
+        c.platform?.toLowerCase().includes(search) ||
+        c.location.toLowerCase().includes(search),
+    )
     .sort((a, b) => b.id - a.id)
+
+  const mythicAchieved = (c: Copy) => c.game_id != null && mythicByGame.get(c.game_id) === true
+
+  /** Box art (or the copy's own photo) with a Mythic crown overlaid when earned. */
+  const copyCover = (c: Copy, size: 'thumb' | 'card', withRemove: boolean) => (
+    <div className="cover-wrap">
+      <Cover
+        url={c.photo_url ?? (c.game_id != null ? gameById.get(c.game_id)?.cover_url : null)}
+        title={c.game_title ?? ''}
+        size={size}
+      />
+      {mythicAchieved(c) && (
+        <span className={`mythic-badge mythic-badge-${size}`} title="Mythic achieved">
+          👑
+        </span>
+      )}
+      {withRemove && c.photo_url && (
+        <button className="link-button cover-remove" onClick={() => handlePhotoRemove(c)} title="Remove photo">
+          ×
+        </button>
+      )}
+    </div>
+  )
 
   return (
     <div>
@@ -245,6 +303,15 @@ export function CopiesPage() {
 
       <div className="filter-row">
         <div className="filter-group">
+          <input
+            type="search"
+            className="search-input"
+            placeholder="Search game, copy ID or location…"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setSearchInput('')}
+            aria-label="Search copies"
+          />
           <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Filter copies">
             <option value="">All copies</option>
             {STATUSES.map((s) => (
@@ -258,12 +325,100 @@ export function CopiesPage() {
             {shown.length} cop{shown.length === 1 ? 'y' : 'ies'}
           </span>
         </div>
+        <div className="view-toggle" role="group" aria-label="View">
+          <button className={view === 'table' ? 'active' : ''} aria-pressed={view === 'table'} onClick={() => changeView('table')}>
+            Table
+          </button>
+          <button className={view === 'cards' ? 'active' : ''} aria-pressed={view === 'cards'} onClick={() => changeView('cards')}>
+            Cards
+          </button>
+        </div>
       </div>
 
       {photoError && <p className="error">{photoError}</p>}
 
       {loading ? (
         <p>Loading...</p>
+      ) : shown.length === 0 ? (
+        <p className="muted">{search ? `No copies match “${search}”.` : 'No copies yet.'}</p>
+      ) : view === 'cards' ? (
+        <div className="game-card-grid">
+          {shown.map((c) => (
+            <div key={c.id} className="game-card">
+              <label
+                className={`photo-upload${uploadingId === c.id ? ' uploading' : ''}`}
+                title={c.photo_url ? 'Replace photo' : 'Upload a photo of this copy'}
+              >
+                {copyCover(c, 'card', true)}
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  disabled={uploadingId !== null}
+                  onChange={(e) => {
+                    handlePhotoUpload(c, e.target.files?.[0])
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+              <div className="game-card-body">
+                <div className="game-card-title" title={c.game_title ?? ''}>
+                  {c.game_title}
+                </div>
+                <div className="game-card-meta">
+                  <span>{c.platform}</span>
+                  <span className="muted">{c.copy_id}</span>
+                </div>
+                <select
+                  className="edit-input"
+                  value={c.status ?? ''}
+                  onChange={(e) => handleStatusChange(c, e.target.value as CopyStatus)}
+                  aria-label="Status"
+                >
+                  {STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+                <dl className="game-card-prices">
+                  <div>
+                    <dt>Completeness</dt>
+                    <dd>
+                      {c.completeness}
+                      {c.needs_condition && c.status !== 'Sold' && <span className="needs-pill">No condition</span>}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Quality</dt>
+                    <dd>{c.overall_quality != null ? `${c.overall_quality}/10` : '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Paid</dt>
+                    <dd>
+                      {c.purchase_price != null ? (
+                        `$${c.purchase_price.toFixed(2)}`
+                      ) : (
+                        <span className="needs-pill">No price</span>
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Est. value</dt>
+                    <dd>{formatValue(c)}</dd>
+                  </div>
+                </dl>
+                {c.location && <div className="muted">{c.location}</div>}
+                <div className="game-card-actions">
+                  <button onClick={() => setEditing(c)}>Edit</button>
+                  <button className="secondary-button" onClick={() => handleDelete(c)}>
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
         <div className="table-scroll">
           <table className="data-table">
@@ -292,11 +447,7 @@ export function CopiesPage() {
                         className={`photo-upload${uploadingId === c.id ? ' uploading' : ''}`}
                         title={c.photo_url ? 'Replace photo' : 'Upload a photo of this copy'}
                       >
-                        <Cover
-                          url={c.photo_url ?? (c.game_id != null ? gameById.get(c.game_id)?.cover_url : null)}
-                          title={c.game_title ?? ''}
-                          size="thumb"
-                        />
+                        {copyCover(c, 'thumb', false)}
                         <input
                           type="file"
                           accept="image/*"
