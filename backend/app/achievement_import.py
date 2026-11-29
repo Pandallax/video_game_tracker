@@ -28,16 +28,39 @@ BASE_URL = "https://www.exophase.com"
 USER_AGENT = "video-game-tracker-achievement-import/1.0 (personal hobby project; contact pandallax@pandallax.com)"
 
 # Platform -> candidate slugs to try, in order. Exophase's URL convention
-# isn't consistent across its history: older pages use "xbox-one"/
-# "xbox-series-x", but most current titles -- including some older ones --
-# sit under a single unified "xbox" bucket covering Xbox One and Series X|S
-# together (confirmed against ~15 real titles while debugging a low hit rate).
+# isn't consistent across its history: older pages use "xbox-360"/"xbox-one"/
+# "xbox-series-x", but plenty of titles on every generation -- including some
+# older ones -- sit under a single unified "xbox" bucket instead (confirmed
+# against ~35 real titles while debugging a low hit rate).
 PLATFORM_SLUGS: dict[str, list[str]] = {
-    "Xbox 360": ["xbox-360"],
+    "Xbox 360": ["xbox-360", "xbox"],
     "Xbox One": ["xbox-one", "xbox"],
     "Xbox Series X|S": ["xbox-series-x", "xbox"],
     # OG Xbox has no entry: the original Xbox predates Microsoft's
     # Achievements/Gamerscore system entirely (introduced with Xbox 360).
+}
+
+# Titles where Exophase uses a shorter or restructured name with no general
+# rule to derive it from (series subtitle dropped, roman numerals, etc.) --
+# hand-verified one-off corrections, keyed on the exact Baserow title. The
+# platform slug is still appended normally (e.g. "oblivion" -> ".../oblivion
+# -xbox-360/achievements/").
+TITLE_SLUG_OVERRIDES: dict[str, str] = {
+    "Fable 3 [Not For Resale]": "fable-iii",
+    "The Elder Scrolls IV: Oblivion": "oblivion",
+    "The Elder Scrolls V: Skyrim": "skyrim",
+    "Call of Duty 4: Modern Warfare": "call-of-duty-4",
+    "Falling Skies: The Game": "falling-skies",
+    "Lego Batman 2: DC Super Heroes": "lego-batman-2",
+    "Lost Planet: Extreme Condition": "lost-planet",
+    "The Witcher 2: Assassins of Kings": "the-witcher-2",
+}
+
+# Titles whose correct Exophase URL isn't "<slug>-<platform-slug>" at all --
+# the title already names its own platform/edition, so the full slug is used
+# as-is with no platform suffix appended.
+FULL_SLUG_OVERRIDES: dict[str, str] = {
+    "Minecraft: Xbox 360 Edition": "minecraft-xbox-360",
 }
 
 
@@ -52,6 +75,12 @@ class AchievementEntry:
 
 
 def slugify(title: str) -> str:
+    # Drop bracketed edition/variant suffixes this collection sometimes adds
+    # to a title (e.g. "[First Edition]") -- Exophase doesn't track those as
+    # separate pages. Apostrophes are dropped outright rather than treated as
+    # a separator ("Assassin's" -> "assassins", not "assassin-s").
+    title = re.sub(r"\s*\[[^\]]*\]", "", title)
+    title = title.replace("'", "").replace("’", "")
     return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
 
 
@@ -99,10 +128,12 @@ def parse_achievements(html: str) -> list[AchievementEntry]:
 def candidate_urls(title: str, platform: str) -> list[str]:
     if platform == "OG Xbox":
         raise ValueError("OG Xbox predates Xbox's Achievements/Gamerscore system -- nothing to import")
+    if title in FULL_SLUG_OVERRIDES:
+        return [f"{BASE_URL}/game/{FULL_SLUG_OVERRIDES[title]}/achievements/"]
     platform_slugs = PLATFORM_SLUGS.get(platform)
     if not platform_slugs:
         raise ValueError(f"No Exophase platform mapping for {platform!r}")
-    slug = slugify(title)
+    slug = TITLE_SLUG_OVERRIDES.get(title) or slugify(title)
     return [f"{BASE_URL}/game/{slug}-{platform_slug}/achievements/" for platform_slug in platform_slugs]
 
 

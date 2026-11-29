@@ -43,11 +43,19 @@ def test_slugify():
     assert slugify("007: Quantum of Solace!") == "007-quantum-of-solace"
 
 
+def test_slugify_drops_apostrophes_without_a_separator():
+    assert slugify("Assassin's Creed") == "assassins-creed"
+
+
+def test_slugify_drops_bracketed_edition_suffix():
+    assert slugify("Saints Row: Gat Out of Hell [First Edition]") == "saints-row-gat-out-of-hell"
+
+
 def test_game_url():
     assert game_url("Halo 3", "Xbox 360") == "https://www.exophase.com/game/halo-3-xbox-360/achievements/"
 
 
-def test_candidate_urls_tries_bare_xbox_as_fallback_for_one_and_series():
+def test_candidate_urls_tries_bare_xbox_as_fallback_for_every_platform():
     assert candidate_urls("Control", "Xbox One") == [
         "https://www.exophase.com/game/control-xbox-one/achievements/",
         "https://www.exophase.com/game/control-xbox/achievements/",
@@ -55,6 +63,23 @@ def test_candidate_urls_tries_bare_xbox_as_fallback_for_one_and_series():
     assert candidate_urls("Starfield", "Xbox Series X|S") == [
         "https://www.exophase.com/game/starfield-xbox-series-x/achievements/",
         "https://www.exophase.com/game/starfield-xbox/achievements/",
+    ]
+    assert candidate_urls("BioShock Infinite", "Xbox 360") == [
+        "https://www.exophase.com/game/bioshock-infinite-xbox-360/achievements/",
+        "https://www.exophase.com/game/bioshock-infinite-xbox/achievements/",
+    ]
+
+
+def test_candidate_urls_uses_title_slug_override():
+    assert candidate_urls("The Elder Scrolls V: Skyrim", "Xbox 360") == [
+        "https://www.exophase.com/game/skyrim-xbox-360/achievements/",
+        "https://www.exophase.com/game/skyrim-xbox/achievements/",
+    ]
+
+
+def test_candidate_urls_uses_full_slug_override_with_no_platform_suffix():
+    assert candidate_urls("Minecraft: Xbox 360 Edition", "Xbox 360") == [
+        "https://www.exophase.com/game/minecraft-xbox-360/achievements/",
     ]
 
 
