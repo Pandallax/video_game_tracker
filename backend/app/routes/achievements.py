@@ -16,6 +16,8 @@ from app.schemas import (
 
 router = APIRouter(prefix="/api/achievements", tags=["achievements"], dependencies=[Depends(require_auth)])
 
+BATCH_SIZE = 100  # Baserow's batch-create endpoint caps a single call at 200 rows
+
 
 async def _rows_for_game(game_id: int) -> list[dict]:
     rows = await baserow_client.list_rows(f.TABLE_ACHIEVEMENTS)
@@ -81,7 +83,9 @@ async def import_achievements(game_id: int):
             f.A_REQUIRED_FOR_MYTHIC: True,
             f.A_NOTES: notes,
         })
-    created_rows = await baserow_client.batch_create_rows(f.TABLE_ACHIEVEMENTS, items) if items else []
+    created_rows = []
+    for i in range(0, len(items), BATCH_SIZE):
+        created_rows.extend(await baserow_client.batch_create_rows(f.TABLE_ACHIEVEMENTS, items[i : i + BATCH_SIZE]))
 
     return AchievementImportResult(
         source_url=source_url,

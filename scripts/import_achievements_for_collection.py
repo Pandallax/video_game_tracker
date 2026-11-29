@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 from fastapi import HTTPException  # noqa: E402
 
 from app.baserow import field_ids as f  # noqa: E402
-from app.baserow.client import baserow_client  # noqa: E402
+from app.baserow.client import BaserowError, baserow_client  # noqa: E402
 from app.routes.achievements import import_achievements  # noqa: E402
 
 SKIP_PLATFORMS = {"OG Xbox"}
@@ -93,6 +93,9 @@ async def main() -> int:
         except HTTPException as exc:
             not_found.append(f"{title} ({platform})")
             print(f"[{i + 1}/{len(targets)}] {title} ({platform}): not found -- {exc.detail}")
+        except BaserowError as exc:
+            not_found.append(f"{title} ({platform})")
+            print(f"[{i + 1}/{len(targets)}] {title} ({platform}): Baserow error, skipped -- {exc}")
         time.sleep(REQUEST_DELAY_SECONDS)
 
     print(f"\nDone. Created {created_total} achievements across {len(targets) - len(not_found)} games.")
