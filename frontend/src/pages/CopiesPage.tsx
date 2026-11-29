@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { estimateValue, getGame, listGames, type Game, type Platform } from '../api/games'
 import { getMythicStatusBulk } from '../api/achievements'
 import { Cover } from '../components/Cover'
+import { MythicIcon } from '../components/MythicIcon'
 import { GamePicker } from '../components/GamePicker'
 import { CopyDetailsForm, detailsToValues, emptyDetails, type CopyDetails } from '../components/CopyDetailsForm'
 import { EditCopyDialog } from '../components/EditCopyDialog'
@@ -208,7 +209,7 @@ export function CopiesPage() {
 
   const mythicAchieved = (c: Copy) => c.game_id != null && mythicByGame.get(c.game_id) === true
 
-  /** Box art (or the copy's own photo) with a Mythic crown overlaid when earned. */
+  /** Box art (or the copy's own photo) with a Mythic badge overlaid when earned. */
   const copyCover = (c: Copy, size: 'thumb' | 'card', withRemove: boolean) => (
     <div className="cover-wrap">
       <Cover
@@ -216,11 +217,7 @@ export function CopiesPage() {
         title={c.game_title ?? ''}
         size={size}
       />
-      {mythicAchieved(c) && (
-        <span className={`mythic-badge mythic-badge-${size}`} title="Mythic achieved">
-          👑
-        </span>
-      )}
+      {mythicAchieved(c) && <MythicIcon className={`mythic-badge mythic-badge-${size}`} title="Mythic achieved" />}
       {withRemove && c.photo_url && (
         <button className="link-button cover-remove" onClick={() => handlePhotoRemove(c)} title="Remove photo">
           ×

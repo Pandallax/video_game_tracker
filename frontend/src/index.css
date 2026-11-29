@@ -376,7 +376,7 @@ button {
   cursor: progress;
 }
 
-/* ---- Cover overlays: Mythic crown, photo-remove button ---- */
+/* ---- Cover overlays: Mythic badge, photo-remove button ---- */
 
 .cover-wrap {
   position: relative;
@@ -385,30 +385,21 @@ button {
 
 .mythic-badge {
   position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  line-height: 1;
-  background: radial-gradient(circle at 30% 30%, #fff3c4, #e0a526 55%, #8a5d0a);
-  border: 1px solid #f6d27a;
-  box-shadow: 0 0 8px rgba(255, 200, 80, 0.75), 0 1px 3px rgba(0, 0, 0, 0.6);
+  filter: drop-shadow(0 0 4px rgba(79, 216, 171, 0.85)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
 }
 
 .mythic-badge-thumb {
   top: -0.3rem;
   right: -0.3rem;
-  width: 1.1rem;
-  height: 1.1rem;
-  font-size: 0.6rem;
+  width: 1.2rem;
+  height: 1.2rem;
 }
 
 .mythic-badge-card {
   top: 0.4rem;
   right: 0.4rem;
-  width: 2rem;
-  height: 2rem;
-  font-size: 1.15rem;
+  width: 2.25rem;
+  height: 2.25rem;
 }
 
 .cover-remove {
