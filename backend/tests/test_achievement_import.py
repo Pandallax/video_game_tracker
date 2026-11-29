@@ -8,7 +8,9 @@ os.environ.setdefault("SESSION_SECRET", "test")
 
 import asyncio
 
-from app.achievement_import import game_url, parse_achievements, slugify
+import pytest
+
+from app.achievement_import import candidate_urls, fetch_achievements, game_url, parse_achievements, slugify
 from app.baserow import field_ids as f
 from app.routes.achievements import import_achievements
 
@@ -41,6 +43,33 @@ def test_slugify():
 
 def test_game_url():
     assert game_url("Halo 3", "Xbox 360") == "https://www.exophase.com/game/halo-3-xbox-360/achievements/"
+
+
+def test_candidate_urls_tries_bare_xbox_as_fallback_for_one_and_series():
+    assert candidate_urls("Control", "Xbox One") == [
+        "https://www.exophase.com/game/control-xbox-one/achievements/",
+        "https://www.exophase.com/game/control-xbox/achievements/",
+    ]
+    assert candidate_urls("Starfield", "Xbox Series X|S") == [
+        "https://www.exophase.com/game/starfield-xbox-series-x/achievements/",
+        "https://www.exophase.com/game/starfield-xbox/achievements/",
+    ]
+
+
+def test_candidate_urls_rejects_og_xbox():
+    with pytest.raises(ValueError, match="predates"):
+        candidate_urls("Halo", "OG Xbox")
+
+
+def test_fetch_achievements_falls_back_to_second_candidate(respx_mock):
+    first_url = "https://www.exophase.com/game/control-xbox-one/achievements/"
+    second_url = "https://www.exophase.com/game/control-xbox/achievements/"
+    respx_mock.get(first_url).respond(404)
+    respx_mock.get(second_url).respond(200, html=SAMPLE_HTML)
+
+    entries, used_url = asyncio.run(fetch_achievements("Control", "Xbox One"))
+    assert used_url == second_url
+    assert len(entries) == 2
 
 
 def test_parse_achievements():

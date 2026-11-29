@@ -20,11 +20,17 @@ from bs4 import BeautifulSoup
 BASE_URL = "https://www.exophase.com"
 USER_AGENT = "video-game-tracker-achievement-import/1.0 (personal hobby project; contact pandallax@pandallax.com)"
 
-PLATFORM_SLUGS = {
-    "OG Xbox": "xbox",
-    "Xbox 360": "xbox-360",
-    "Xbox One": "xbox-one",
-    "Xbox Series X|S": "xbox-series-x",
+# Platform -> candidate slugs to try, in order. Exophase's URL convention
+# isn't consistent across its history: older pages use "xbox-one"/
+# "xbox-series-x", but most current titles -- including some older ones --
+# sit under a single unified "xbox" bucket covering Xbox One and Series X|S
+# together (confirmed against ~15 real titles while debugging a low hit rate).
+PLATFORM_SLUGS: dict[str, list[str]] = {
+    "Xbox 360": ["xbox-360"],
+    "Xbox One": ["xbox-one", "xbox"],
+    "Xbox Series X|S": ["xbox-series-x", "xbox"],
+    # OG Xbox has no entry: the original Xbox predates Microsoft's
+    # Achievements/Gamerscore system entirely (introduced with Xbox 360).
 }
 
 
@@ -74,23 +80,35 @@ def parse_achievements(html: str) -> list[AchievementEntry]:
     return entries
 
 
-def game_url(title: str, platform: str) -> str:
-    platform_slug = PLATFORM_SLUGS.get(platform)
-    if platform_slug is None:
+def candidate_urls(title: str, platform: str) -> list[str]:
+    if platform == "OG Xbox":
+        raise ValueError("OG Xbox predates Xbox's Achievements/Gamerscore system -- nothing to import")
+    platform_slugs = PLATFORM_SLUGS.get(platform)
+    if not platform_slugs:
         raise ValueError(f"No Exophase platform mapping for {platform!r}")
-    return f"{BASE_URL}/game/{slugify(title)}-{platform_slug}/achievements/"
+    slug = slugify(title)
+    return [f"{BASE_URL}/game/{slug}-{platform_slug}/achievements/" for platform_slug in platform_slugs]
+
+
+def game_url(title: str, platform: str) -> str:
+    """The first (most likely) candidate URL -- see candidate_urls() for the full list tried."""
+    return candidate_urls(title, platform)[0]
 
 
 async def fetch_achievements(title: str, platform: str) -> tuple[list[AchievementEntry], str]:
-    """Returns (entries, the Exophase URL used). Raises LookupError if no page
-    exists at the guessed URL."""
-    url = game_url(title, platform)
+    """Returns (entries, the Exophase URL used). Tries each candidate URL in
+    order; raises LookupError if none of them resolve."""
+    urls = candidate_urls(title, platform)
     async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True) as client:
-        resp = await client.get(url)
-    if resp.status_code == 404:
-        raise LookupError(f"No Exophase page found at {url} -- the title/platform guess may not match their naming")
-    resp.raise_for_status()
-    entries = parse_achievements(resp.text)
-    if not entries:
-        raise LookupError(f"{url} loaded but no achievements were found on it")
-    return entries, url
+        for url in urls:
+            resp = await client.get(url)
+            if resp.status_code == 404:
+                continue
+            resp.raise_for_status()
+            entries = parse_achievements(resp.text)
+            if entries:
+                return entries, url
+    raise LookupError(
+        f"No Exophase achievements found for {title!r} ({platform}) -- tried {len(urls)} URL(s), "
+        "the title/platform guess may not match their naming"
+    )
