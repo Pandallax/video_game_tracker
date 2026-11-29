@@ -47,3 +47,15 @@ export const updateAchievement = (id: number, body: AchievementUpdate) =>
   api.patch<Achievement>(`/achievements/${id}`, body)
 
 export const deleteAchievement = (id: number) => api.delete<void>(`/achievements/${id}`)
+
+export interface AchievementImportResult {
+  source_url: string
+  created: Achievement[]
+  /** Exophase entries whose name already matched an existing achievement for this game. */
+  skipped_existing: number
+}
+
+/** Pre-fills this game's achievement list from Exophase (names/descriptions/rarity).
+ * Unlocked and Required for Mythic are still yours to set per achievement. */
+export const importAchievements = (gameId: number) =>
+  api.post<AchievementImportResult>(`/achievements/import?game_id=${gameId}`)

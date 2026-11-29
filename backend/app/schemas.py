@@ -236,6 +236,12 @@ class MythicStatus(BaseModel):
     unlocked: int
 
 
+class AchievementImportResult(BaseModel):
+    source_url: str
+    created: list[AchievementOut]
+    skipped_existing: int  # Exophase entries whose name already matched an existing achievement for this game
+
+
 def normalize_upc(upc: str) -> str:
     """Strip non-digits and leading zeros so UPC-A and its EAN-13 zero-prefixed
     form compare equal (e.g. a scanner reading "0012345678905" vs a label

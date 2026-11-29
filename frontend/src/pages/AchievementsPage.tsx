@@ -4,6 +4,7 @@ import { getGame, type Game } from '../api/games'
 import {
   createAchievement,
   deleteAchievement,
+  importAchievements,
   listAchievements,
   updateAchievement,
   type Achievement,
@@ -19,6 +20,9 @@ export function AchievementsPage() {
 
   const [name, setName] = useState('')
   const [requiredForMythic, setRequiredForMythic] = useState(true)
+  const [importing, setImporting] = useState(false)
+  const [importResult, setImportResult] = useState('')
+  const [importError, setImportError] = useState('')
 
   const refresh = () => listAchievements(id).then(setAchievements)
 
@@ -62,6 +66,33 @@ export function AchievementsPage() {
     refresh()
   }
 
+  const handleImport = async () => {
+    setImporting(true)
+    setImportError('')
+    setImportResult('')
+    try {
+      const result = await importAchievements(id)
+      if (result.created.length) {
+        setImportResult(
+          `Added ${result.created.length} achievement${result.created.length === 1 ? '' : 's'} from Exophase` +
+            (result.skipped_existing ? ` (${result.skipped_existing} already here, skipped)` : '') +
+            '. Review which are missable and uncheck "Required for Mythic" for those.',
+        )
+      } else {
+        setImportResult(
+          result.skipped_existing
+            ? 'All of Exophase’s achievements for this game are already here.'
+            : 'Exophase had no achievements listed for this game.',
+        )
+      }
+      refresh()
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Import failed')
+    } finally {
+      setImporting(false)
+    }
+  }
+
   if (loading) return <p>Loading...</p>
 
   return (
@@ -95,7 +126,12 @@ export function AchievementsPage() {
           Required for Mythic
         </label>
         <button type="submit">Add Achievement</button>
+        <button type="button" className="secondary-button" onClick={handleImport} disabled={importing}>
+          {importing ? 'Importing…' : 'Import from Exophase'}
+        </button>
       </form>
+      {importResult && <p className="muted">{importResult}</p>}
+      {importError && <p className="error">{importError}</p>}
 
       {achievements.length === 0 ? (
         <p className="muted">No achievements added yet.</p>

@@ -1,10 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.achievement_import import fetch_achievements
 from app.auth.deps import require_auth
 from app.baserow import field_ids as f
 from app.baserow.client import BaserowError, baserow_client
 from app.schemas import (
     AchievementCreate,
+    AchievementImportResult,
     AchievementOut,
     AchievementUpdate,
     MythicStatus,
@@ -44,6 +46,48 @@ async def get_mythic_status_bulk():
         if out.game_id is not None:
             by_game.setdefault(out.game_id, []).append(out)
     return [mythic_status(game_id, achievements) for game_id, achievements in by_game.items()]
+
+
+@router.post("/import", response_model=AchievementImportResult, status_code=201)
+async def import_achievements(game_id: int):
+    """Pre-fill this game's achievement list from Exophase. Entries whose name
+    already matches an existing achievement for this game are skipped (not
+    overwritten) rather than creating a duplicate."""
+    game = await baserow_client.get_row(f.TABLE_GAMES, game_id)
+    if game is None:
+        raise HTTPException(status_code=404, detail="Game not found")
+    title = game.get(f.G_TITLE) or ""
+    platform = (game.get(f.G_PLATFORM) or {}).get("value")
+    if not platform:
+        raise HTTPException(status_code=400, detail="Game has no platform set")
+
+    try:
+        entries, source_url = await fetch_achievements(title, platform)
+    except (LookupError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    existing_names = {a.name.strip().lower() for a in [achievement_row_to_out(r) for r in await _rows_for_game(game_id)]}
+    to_create = [e for e in entries if e.name.strip().lower() not in existing_names]
+
+    items = []
+    for e in to_create:
+        notes = e.description
+        if e.rarity_label:
+            notes = f"{notes} ({e.rarity_label}, {e.rarity_pct:.1f}%)" if notes else f"{e.rarity_label}, {e.rarity_pct:.1f}%"
+        items.append({
+            f.A_NAME: e.name,
+            f.A_GAME: [game_id],
+            f.A_UNLOCKED: False,
+            f.A_REQUIRED_FOR_MYTHIC: True,
+            f.A_NOTES: notes,
+        })
+    created_rows = await baserow_client.batch_create_rows(f.TABLE_ACHIEVEMENTS, items) if items else []
+
+    return AchievementImportResult(
+        source_url=source_url,
+        created=[achievement_row_to_out(r) for r in created_rows],
+        skipped_existing=len(entries) - len(to_create),
+    )
 
 
 @router.post("", response_model=AchievementOut, status_code=201)
