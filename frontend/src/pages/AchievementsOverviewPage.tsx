@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { listGames, type Game } from '../api/games'
 import { getMythicStatusBulk, type MythicStatus } from '../api/achievements'
+import { listCopies } from '../api/copies'
 import { Cover } from '../components/Cover'
 import { MythicIcon } from '../components/MythicIcon'
 
@@ -10,26 +11,58 @@ interface Row {
   status: MythicStatus
 }
 
+const OWNED_STATUSES = new Set(['Collection', 'For Sale'])
+
 /** Achievements → overview: every game with at least one achievement recorded,
  * its unlock progress and Mythic status, linking through to that game's
- * Achievements page (Game List → Achievements) to record more. */
+ * Achievements page (Game List → Achievements) to record more. Also a
+ * "pick a game for Mythic" roulette over owned games that aren't there yet. */
 export function AchievementsOverviewPage() {
   const [games, setGames] = useState<Game[]>([])
   const [statuses, setStatuses] = useState<MythicStatus[]>([])
+  const [ownedGameIds, setOwnedGameIds] = useState<Set<number>>(new Set())
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [picked, setPicked] = useState<Game | null>(null)
 
   useEffect(() => {
     setLoading(true)
-    Promise.all([listGames(), getMythicStatusBulk()])
-      .then(([g, s]) => {
+    Promise.all([listGames(), getMythicStatusBulk(), listCopies()])
+      .then(([g, s, copies]) => {
         setGames(g)
         setStatuses(s)
+        setOwnedGameIds(
+          new Set(
+            copies
+              .filter((c) => c.status && OWNED_STATUSES.has(c.status) && c.game_id != null)
+              .map((c) => c.game_id as number),
+          ),
+        )
       })
       .finally(() => setLoading(false))
   }, [])
 
   const gameById = useMemo(() => new Map(games.map((g) => [g.id, g])), [games])
+
+  const achievedIds = useMemo(
+    () => new Set(statuses.filter((s) => s.achieved).map((s) => s.game_id)),
+    [statuses],
+  )
+
+  const mythicPool = useMemo(
+    () =>
+      [...ownedGameIds]
+        .filter((id) => !achievedIds.has(id))
+        .map((id) => gameById.get(id))
+        .filter((g): g is Game => !!g)
+        .sort((a, b) => a.title.localeCompare(b.title)),
+    [ownedGameIds, achievedIds, gameById],
+  )
+
+  const pickRandom = () => {
+    if (mythicPool.length === 0) return
+    setPicked(mythicPool[Math.floor(Math.random() * mythicPool.length)])
+  }
 
   const rows: Row[] = useMemo(
     () =>
@@ -87,6 +120,40 @@ export function AchievementsOverviewPage() {
           <span className="stat-value">{rows.length}</span>
         </div>
       </div>
+
+      {!loading && (
+        <div className="scan-result mythic-roulette">
+          <h3>🎲 Pick a game for Mythic</h3>
+          {mythicPool.length === 0 ? (
+            <p className="muted">
+              {ownedGameIds.size === 0
+                ? 'No owned games yet — add some copies first.'
+                : 'Every owned game already has Mythic achieved. Nothing left to pick!'}
+            </p>
+          ) : (
+            <>
+              <p className="muted">
+                {mythicPool.length} owned game{mythicPool.length === 1 ? '' : 's'} not at Mythic yet
+              </p>
+              {picked && (
+                <div className="mythic-pick-result">
+                  <Cover url={picked.cover_url} title={picked.title} size="thumb" />
+                  <div className="mythic-pick-info">
+                    <div className="game-card-title">{picked.title}</div>
+                    <div className="muted">{picked.platform}</div>
+                  </div>
+                  <Link to={`/games/${picked.id}/achievements`}>
+                    <button>Go record achievements</button>
+                  </Link>
+                </div>
+              )}
+              <button className={picked ? 'secondary-button' : ''} onClick={pickRandom}>
+                {picked ? 'Pick again' : 'Pick a game'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="filter-row">
         <div className="filter-group">

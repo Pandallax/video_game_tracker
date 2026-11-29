@@ -462,6 +462,25 @@ button {
   color: #e8c468;
 }
 
+.mythic-roulette .cover-thumb {
+  width: 48px;
+}
+
+.mythic-pick-result {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.75rem;
+  background: #0f1115;
+  border-radius: 8px;
+}
+
+.mythic-pick-info {
+  flex: 1;
+  min-width: 0;
+}
+
 .link-button {
   background: none;
   color: #aab2c0;
