@@ -1,8 +1,15 @@
 import asyncio
+import time
 
 import httpx
 
 from app.config import settings
+
+# How long a table's full row list is cached before being treated as stale.
+# Any write to that table (create/update/delete, single or batch) clears its
+# entry immediately, so this only bounds staleness from writes made by some
+# other process (e.g. a one-off script run directly against Baserow).
+LIST_ROWS_CACHE_SECONDS = 300
 
 
 class BaserowError(Exception):
@@ -16,6 +23,10 @@ class BaserowClient:
     def __init__(self):
         self._base_url = settings.baserow_url.rstrip("/")
         self._headers = {"Authorization": f"Token {settings.baserow_api_token}"}
+        self._list_rows_cache: dict[int, tuple[float, list[dict]]] = {}
+
+    def _invalidate(self, table_id: int) -> None:
+        self._list_rows_cache.pop(table_id, None)
 
     async def list_rows_page(
         self,
@@ -46,7 +57,19 @@ class BaserowClient:
         self, table_id: int, *, filters: dict[str, str] | None = None, size: int = 200
     ) -> list[dict]:
         """Every row. Reads the first page to learn the total, then fetches the
-        remaining pages concurrently instead of one after another."""
+        remaining pages concurrently instead of one after another.
+
+        Unfiltered results (the common case -- every current call site reads a
+        whole table) are cached for LIST_ROWS_CACHE_SECONDS and invalidated
+        immediately on any write to that table, so repeat full-table reads
+        (Games/Achievements page loads add up fast on tables with thousands of
+        rows) skip Baserow entirely while still reflecting this process's own
+        writes right away. Filtered calls always hit Baserow fresh."""
+        if filters is None:
+            cached = self._list_rows_cache.get(table_id)
+            if cached and time.monotonic() - cached[0] < LIST_ROWS_CACHE_SECONDS:
+                return cached[1]
+
         async with httpx.AsyncClient(timeout=30) as client:
             rows, count = await self.list_rows_page(table_id, size=size, params=filters, client=client)
             pages = -(-count // size)  # ceil
@@ -59,6 +82,9 @@ class BaserowClient:
                 )
                 for page_rows, _ in rest:
                     rows.extend(page_rows)
+
+        if filters is None:
+            self._list_rows_cache[table_id] = (time.monotonic(), rows)
         return rows
 
     async def create_row(self, table_id: int, field_values: dict) -> dict:
@@ -70,6 +96,7 @@ class BaserowClient:
             )
         if resp.status_code not in (200, 201):
             raise BaserowError(resp.status_code, resp.text)
+        self._invalidate(table_id)
         return resp.json()
 
     async def batch_create_rows(self, table_id: int, rows: list[dict]) -> list[dict]:
@@ -81,6 +108,7 @@ class BaserowClient:
             )
         if resp.status_code not in (200, 201):
             raise BaserowError(resp.status_code, resp.text)
+        self._invalidate(table_id)
         return resp.json()["items"]
 
     async def batch_update_rows(self, table_id: int, rows: list[dict]) -> list[dict]:
@@ -93,6 +121,7 @@ class BaserowClient:
             )
         if resp.status_code != 200:
             raise BaserowError(resp.status_code, resp.text)
+        self._invalidate(table_id)
         return resp.json()["items"]
 
     async def list_fields(self, table_id: int) -> list[dict]:
@@ -135,6 +164,7 @@ class BaserowClient:
             )
         if resp.status_code not in (200, 201):
             raise BaserowError(resp.status_code, resp.text)
+        self._invalidate(table_id)
         return resp.json()
 
     async def delete_row(self, table_id: int, row_id: int) -> None:
@@ -145,6 +175,7 @@ class BaserowClient:
             )
         if resp.status_code != 204:
             raise BaserowError(resp.status_code, resp.text)
+        self._invalidate(table_id)
 
     async def batch_delete_rows(self, table_id: int, row_ids: list[int]) -> None:
         async with httpx.AsyncClient(timeout=30) as client:
@@ -155,6 +186,7 @@ class BaserowClient:
             )
         if resp.status_code != 204:
             raise BaserowError(resp.status_code, resp.text)
+        self._invalidate(table_id)
 
 
 baserow_client = BaserowClient()
