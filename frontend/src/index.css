@@ -416,6 +416,52 @@ button {
   border-radius: 50%;
 }
 
+/* ---- Achievements overview ---- */
+
+.achievements-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 2.5rem;
+  align-items: baseline;
+  max-width: none;
+}
+
+.achievements-summary .stat-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.achievements-summary .stat-value {
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.achievement-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+}
+
+.achievement-progress-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #0f1115;
+  overflow: hidden;
+}
+
+.achievement-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #3b6fd4, #4fd8ab);
+  border-radius: 999px;
+}
+
+.mythic-progress-line.mythic-achieved-line {
+  color: #e8c468;
+}
+
 .link-button {
   background: none;
   color: #aab2c0;

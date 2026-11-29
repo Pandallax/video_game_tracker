@@ -1,0 +1,164 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { listGames, type Game } from '../api/games'
+import { getMythicStatusBulk, type MythicStatus } from '../api/achievements'
+import { Cover } from '../components/Cover'
+import { MythicIcon } from '../components/MythicIcon'
+
+interface Row {
+  game: Game
+  status: MythicStatus
+}
+
+/** Achievements → overview: every game with at least one achievement recorded,
+ * its unlock progress and Mythic status, linking through to that game's
+ * Achievements page (Game List → Achievements) to record more. */
+export function AchievementsOverviewPage() {
+  const [games, setGames] = useState<Game[]>([])
+  const [statuses, setStatuses] = useState<MythicStatus[]>([])
+  const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
+
+  useEffect(() => {
+    setLoading(true)
+    Promise.all([listGames(), getMythicStatusBulk()])
+      .then(([g, s]) => {
+        setGames(g)
+        setStatuses(s)
+      })
+      .finally(() => setLoading(false))
+  }, [])
+
+  const gameById = useMemo(() => new Map(games.map((g) => [g.id, g])), [games])
+
+  const rows: Row[] = useMemo(
+    () =>
+      statuses
+        .map((status) => {
+          const game = gameById.get(status.game_id)
+          return game ? { game, status } : null
+        })
+        .filter((r): r is Row => r !== null)
+        .sort((a, b) => a.game.title.localeCompare(b.game.title)),
+    [statuses, gameById],
+  )
+
+  const search_ = search.trim().toLowerCase()
+  const shown = rows.filter(
+    (r) =>
+      !search_ ||
+      r.game.title.toLowerCase().includes(search_) ||
+      (r.game.platform ?? '').toLowerCase().includes(search_),
+  )
+
+  const totals = rows.reduce(
+    (acc, r) => ({
+      unlocked: acc.unlocked + r.status.unlocked,
+      total: acc.total + r.status.total,
+      mythicAchieved: acc.mythicAchieved + (r.status.achieved ? 1 : 0),
+      mythicTracked: acc.mythicTracked + (r.status.required_total > 0 ? 1 : 0),
+    }),
+    { unlocked: 0, total: 0, mythicAchieved: 0, mythicTracked: 0 },
+  )
+  const overallPct = totals.total > 0 ? Math.round((totals.unlocked / totals.total) * 100) : 0
+
+  return (
+    <div>
+      <h2>Achievements</h2>
+
+      <div className="scan-result achievements-summary">
+        <div className="stat-block">
+          <span className="muted">Achievements unlocked</span>
+          <span className="stat-value">
+            {totals.unlocked} / {totals.total}{' '}
+            <span className="muted" style={{ fontSize: '0.9rem', fontWeight: 400 }}>
+              ({overallPct}%)
+            </span>
+          </span>
+        </div>
+        <div className="stat-block">
+          <span className="muted">Mythic achieved</span>
+          <span className="stat-value">
+            {totals.mythicAchieved} / {totals.mythicTracked} game{totals.mythicTracked === 1 ? '' : 's'}
+          </span>
+        </div>
+        <div className="stat-block">
+          <span className="muted">Games tracked</span>
+          <span className="stat-value">{rows.length}</span>
+        </div>
+      </div>
+
+      <div className="filter-row">
+        <div className="filter-group">
+          <input
+            type="search"
+            className="search-input"
+            placeholder="Search games or platform…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setSearch('')}
+            aria-label="Search tracked games"
+          />
+          <span className="muted result-count">
+            {shown.length} of {rows.length}
+          </span>
+        </div>
+      </div>
+
+      {loading ? (
+        <p>Loading...</p>
+      ) : rows.length === 0 ? (
+        <p className="muted">
+          No achievements recorded yet. Add them from a game's Achievements page (Game List → Achievements), or
+          import a list from Exophase there.
+        </p>
+      ) : shown.length === 0 ? (
+        <p className="muted">No games match “{search}”.</p>
+      ) : (
+        <div className="game-card-grid">
+          {shown.map(({ game, status }) => {
+            const pct = status.total > 0 ? Math.round((status.unlocked / status.total) * 100) : 0
+            return (
+              <div key={game.id} className="game-card">
+                <div className="cover-wrap">
+                  <Cover url={game.cover_url} title={game.title} />
+                  {status.achieved && (
+                    <MythicIcon className="mythic-badge mythic-badge-card" title="Mythic achieved" />
+                  )}
+                </div>
+                <div className="game-card-body">
+                  <div className="game-card-title" title={game.title}>
+                    {game.title}
+                  </div>
+                  <div className="game-card-meta">
+                    <span>{game.platform}</span>
+                  </div>
+                  <div className="achievement-progress">
+                    <div className="achievement-progress-bar">
+                      <div className="achievement-progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span>
+                      {status.unlocked} / {status.total} unlocked ({pct}%)
+                    </span>
+                  </div>
+                  <div className={`muted mythic-progress-line${status.achieved ? ' mythic-achieved-line' : ''}`}>
+                    {status.required_total === 0
+                      ? 'Mythic: not tracked'
+                      : status.achieved
+                        ? '👑 Mythic achieved'
+                        : `Mythic: ${status.required_unlocked} / ${status.required_total} required`}
+                  </div>
+                  <div className="game-card-actions">
+                    <Link to={`/games/${game.id}/achievements`}>
+                      <button>Record achievements</button>
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}

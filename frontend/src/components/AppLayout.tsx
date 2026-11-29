@@ -12,6 +12,7 @@ const navItems: NavItem[] = [
   { to: '/', label: 'Dashboard' },
   { to: '/games', label: 'Game List' },
   { to: '/collection', label: 'Collection', children: [{ to: '/collection/copies', label: 'Copies' }] },
+  { to: '/achievements', label: 'Achievements' },
   { to: '/sales', label: 'Sales' },
 ]
 
