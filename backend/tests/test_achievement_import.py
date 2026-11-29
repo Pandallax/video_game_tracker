@@ -24,6 +24,8 @@ SAMPLE_HTML = """
     <div class="award-points"><span>20</span></div>
     <div class="award-average"><span data-tippy-content="Common (24.00 EXP)">84.77% (24.00)</span></div>
   </li>
+</ul>
+<ul class="achievement">
   <li class="award">
     <div class="award-details">
       <div class="award-title"><a href="/achievement/y">Vidmaster Challenge</a></div>
@@ -83,6 +85,12 @@ def test_parse_achievements():
     assert entries[1].rarity_label == "Very Rare"
 
 
+def test_parse_achievements_marks_first_group_as_base_game():
+    entries = parse_achievements(SAMPLE_HTML)
+    assert entries[0].name == "Landfall" and entries[0].base_game is True
+    assert entries[1].name == "Vidmaster Challenge" and entries[1].base_game is False
+
+
 class FakeBaserow:
     def __init__(self, game_row, achievement_rows=None):
         self.game_row = game_row
@@ -122,6 +130,7 @@ def test_import_skips_existing_and_creates_the_rest(monkeypatch):
     assert result.skipped_existing == 1
     assert len(result.created) == 1
     assert result.created[0].name == "Vidmaster Challenge"
+    assert result.created[0].required_for_mythic is False  # DLC group, not the base game
     assert "Very Rare" in fake.created[0][f.A_NOTES]
 
 

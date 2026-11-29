@@ -1,9 +1,16 @@
 """Pre-fill a game's achievement list (names, descriptions, rarity) from
 Exophase, since Xbox has no open achievements API the way Completionator's
-checklist endpoint covers OG Xbox prices. This only fills in the list --
-Unlocked and Required for Mythic are still yours to set per achievement
-(missable or no-longer-obtainable ones should stay unflagged), same as adding
-one by hand.
+checklist endpoint covers OG Xbox prices. Unlocked is still yours to set per
+achievement, same as adding one by hand.
+
+Required for Mythic defaults to "base game only": Exophase lists each game's
+achievements as separate <ul class="achievement"> groups, one per DLC/expansion,
+with the base game always the first group on the page (confirmed against
+Halo 3 -- group 1 is exactly its 49 base achievements, the other 4 groups are
+Vidmaster Challenges/Map Pack DLC -- and Fallout 3 -- group 1 is its 50 base
+achievements, the other 5 are its 5 DLC packs). Achievements from any later
+group are imported with Required for Mythic off; you can still flip
+individual ones back on if a DLC pack isn't actually missable for you.
 
 Exophase's own site search is disallowed by robots.txt (`Disallow: /search`),
 so this guesses the game's page from its title using Exophase's own slug
@@ -41,6 +48,7 @@ class AchievementEntry:
     points: int
     rarity_pct: float | None
     rarity_label: str  # "Common", "Rare", "Very Rare", ... ("" if Exophase didn't show one)
+    base_game: bool  # False for achievements in any DLC/expansion group
 
 
 def slugify(title: str) -> str:
@@ -61,22 +69,30 @@ def _parse_rarity(span) -> tuple[float | None, str]:
 def parse_achievements(html: str) -> list[AchievementEntry]:
     soup = BeautifulSoup(html, "lxml")
     entries = []
-    for li in soup.select("ul.achievement li.award"):
-        title_a = li.select_one(".award-title a")
-        if title_a is None:
-            continue
-        name = title_a.get_text(strip=True)
-        if not name:
-            continue
-        desc_p = li.select_one(".award-description p")
-        description = desc_p.get_text(" ", strip=True) if desc_p else ""
-        points_span = li.select_one(".award-points span")
-        points_text = points_span.get_text(strip=True) if points_span else ""
-        points = int(points_text) if points_text.isdigit() else 0
-        rarity_pct, rarity_label = _parse_rarity(li.select_one(".award-average span"))
-        entries.append(
-            AchievementEntry(name=name, description=description, points=points, rarity_pct=rarity_pct, rarity_label=rarity_label)
-        )
+    for group_index, group in enumerate(soup.select("ul.achievement")):
+        for li in group.select("li.award"):
+            title_a = li.select_one(".award-title a")
+            if title_a is None:
+                continue
+            name = title_a.get_text(strip=True)
+            if not name:
+                continue
+            desc_p = li.select_one(".award-description p")
+            description = desc_p.get_text(" ", strip=True) if desc_p else ""
+            points_span = li.select_one(".award-points span")
+            points_text = points_span.get_text(strip=True) if points_span else ""
+            points = int(points_text) if points_text.isdigit() else 0
+            rarity_pct, rarity_label = _parse_rarity(li.select_one(".award-average span"))
+            entries.append(
+                AchievementEntry(
+                    name=name,
+                    description=description,
+                    points=points,
+                    rarity_pct=rarity_pct,
+                    rarity_label=rarity_label,
+                    base_game=group_index == 0,
+                )
+            )
     return entries
 
 

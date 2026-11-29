@@ -76,7 +76,7 @@ export function AchievementsPage() {
         setImportResult(
           `Added ${result.created.length} achievement${result.created.length === 1 ? '' : 's'} from Exophase` +
             (result.skipped_existing ? ` (${result.skipped_existing} already here, skipped)` : '') +
-            '. Review which are missable and uncheck "Required for Mythic" for those.',
+            '. "Required for Mythic" was set for base-game achievements only -- review and adjust if any DLC pack isn\'t actually missable for you.',
         )
       } else {
         setImportResult(

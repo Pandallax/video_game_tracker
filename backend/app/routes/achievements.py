@@ -54,7 +54,9 @@ async def get_mythic_status_bulk():
 async def import_achievements(game_id: int):
     """Pre-fill this game's achievement list from Exophase. Entries whose name
     already matches an existing achievement for this game are skipped (not
-    overwritten) rather than creating a duplicate."""
+    overwritten) rather than creating a duplicate. Required for Mythic
+    defaults to on for base-game achievements and off for DLC/expansion ones
+    (see app/achievement_import.py)."""
     game = await baserow_client.get_row(f.TABLE_GAMES, game_id)
     if game is None:
         raise HTTPException(status_code=404, detail="Game not found")
@@ -80,7 +82,7 @@ async def import_achievements(game_id: int):
             f.A_NAME: e.name,
             f.A_GAME: [game_id],
             f.A_UNLOCKED: False,
-            f.A_REQUIRED_FOR_MYTHIC: True,
+            f.A_REQUIRED_FOR_MYTHIC: e.base_game,
             f.A_NOTES: notes,
         })
     created_rows = []
