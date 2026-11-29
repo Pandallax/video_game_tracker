@@ -138,20 +138,26 @@ The matching/planning logic lives in `backend/app/completionator.py`. Only
 covers OG Xbox -- Completionator has no 360/One/Series X checklist.
 
 **Import from PriceCharting** (`scripts/import_pricecharting.py`, CLI-only, one-time):
-fills Xbox 360 Loose / CIB / Sealed prices, box art and Editions the same way,
-but from PriceCharting instead of Completionator (which has no Xbox 360
-checklist). PriceCharting's bulk CSV/API need a paid "Legendary" subscription,
-so this walks its public, non-API `/console/xbox-360` listing page instead,
-paginating via the cursor-based "more results" form its own page JS uses
+fills Loose / CIB / Sealed prices, box art and Editions the same way, but
+from PriceCharting instead of Completionator (which only has an OG Xbox
+checklist). Works for Xbox 360, Xbox One or Xbox Series X|S via `--platform`
+(`backend/app/pricecharting.py::CONSOLES` maps each Baserow platform name to
+its PriceCharting console slug; PriceCharting has no separate Series S
+console, matching this app's combined "Xbox Series X|S" platform).
+PriceCharting's bulk CSV/API need a paid "Legendary" subscription, so this
+walks its public, non-API `/console/<slug>` listing page instead, paginating
+via the cursor-based "more results" form its own page JS uses
 (`backend/app/pricecharting.py::fetch_console`); robots.txt allows this (it
 only disallows `/stripe-connect`, `/publish-offer`, `/buy`), but it's a
 different data path from their paid, internal-use-only API/CSV -- for this
 collection's personal one-time use only, not for resale or republishing. Run
-it on the VM: `cd backend && ./.venv/bin/python ../scripts/import_pricecharting.py --all`;
-it also writes pricecharting_report.csv. The Xbox 360 catalog (titles) is
-already populated from Wikipedia (`scripts/import_catalog.py`), so this
-script has no `--add-missing` -- most of PriceCharting's "missing" entries
-are hardware/bundles that were never games to begin with.
+it on the VM: `cd backend && ./.venv/bin/python ../scripts/import_pricecharting.py --all`
+(defaults to `--platform "Xbox 360"`; pass `--platform "Xbox One"` or
+`--platform "Xbox Series X|S"` for the others); it also writes a
+pricecharting_report_<platform>.csv per run. Each platform's catalog
+(titles) is already populated from Wikipedia (`scripts/import_catalog.py`),
+so this script has no `--add-missing` -- most of PriceCharting's "missing"
+entries are hardware/bundles that were never games to begin with.
 
 Copies can have their own photo (Copies page: click the thumbnail). Uploads
 are resized to at most 1600px and re-encoded as WebP at 85% quality

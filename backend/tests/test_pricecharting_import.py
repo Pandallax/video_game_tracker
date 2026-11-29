@@ -132,3 +132,12 @@ def test_run_import_writes():
     s = asyncio.run(run_import(ImportOptions(dry_run=False), client=fake, entries=[entry("Halo 3")]))
     assert {u["id"] for u in fake.updated} == {1}
     assert s.games_updated == 1
+
+
+def test_run_import_respects_platform_argument():
+    xbox_one = {"id": f.PLATFORM_OPTIONS["Xbox One"], "value": "Xbox One"}
+    fake = FakeBaserow([{"id": 1, f.G_TITLE: "Halo 3", f.G_PLATFORM: X360},
+                        {"id": 2, f.G_TITLE: "Halo Infinite", f.G_PLATFORM: xbox_one}])
+    s = asyncio.run(run_import(ImportOptions(dry_run=True), platform="Xbox One", client=fake,
+                               entries=[entry("Halo Infinite")]))
+    assert s.baserow_games == 1 and s.matched == 1

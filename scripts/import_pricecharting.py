@@ -1,8 +1,8 @@
-"""One-time import of Xbox 360 prices, box art and editions from PriceCharting
+"""One-time import of prices, box art and editions from PriceCharting
 (see backend/app/pricecharting.py for why this scrapes the public console page
 instead of PriceCharting's paid API/CSV). Compares it with the Games table and
-writes pricecharting_report.csv in the current directory. It changes nothing
-unless given at least one of these flags:
+writes a pricecharting_report_<platform>.csv in the current directory. It
+changes nothing unless given at least one of these flags:
 
     --set-prices         fill Loose / CIB / Sealed Price from PriceCharting's
                           loose / cib / new prices (empty prices only, unless
@@ -16,8 +16,8 @@ unless given at least one of these flags:
 
 Add --dry-run to any of those to see the counts without writing. This is a
 one-time catalog fill, not an ongoing sync -- there's no --add-missing and no
-Dashboard panel; the Xbox 360 catalog is already populated from Wikipedia
-(scripts/import_catalog.py).
+Dashboard panel; the catalog for each platform is already populated from
+Wikipedia (scripts/import_catalog.py).
 
 Titles that look close but aren't exact (e.g. punctuation differences) are
 reported as possible_match and are never auto-matched, so they don't get
@@ -27,6 +27,8 @@ never in the Wikipedia catalog -- that's expected, not a gap.
 
 Usage (on the VM, where .env has the real Baserow token):
     cd backend && ./.venv/bin/python ../scripts/import_pricecharting.py --all
+    cd backend && ./.venv/bin/python ../scripts/import_pricecharting.py --platform "Xbox One" --all
+    cd backend && ./.venv/bin/python ../scripts/import_pricecharting.py --platform "Xbox Series X|S" --all
 """
 import argparse
 import asyncio
@@ -38,6 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.pricecharting import (  # noqa: E402,F401 -- parse_row/parse_page re-exported for tests
+    CONSOLES,
     Comparison,
     Entry,
     ImportOptions,
@@ -47,14 +50,12 @@ from app.pricecharting import (  # noqa: E402,F401 -- parse_row/parse_page re-ex
     run_import,
 )
 
-REPORT_PATH = "pricecharting_report.csv"
 
-
-def write_report(comparison: Comparison, titles_by_id: dict[int, str]) -> None:
+def write_report(report_path: str, comparison: Comparison, titles_by_id: dict[int, str]) -> None:
     def cols(e: Entry):
         return [e.loose, e.cib, e.new, e.url, e.cover_url]
 
-    with open(REPORT_PATH, "w", newline="") as fh:
+    with open(report_path, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["status", "pricecharting_title", "edition", "baserow_row_id", "baserow_title", "score",
                     "loose", "cib", "new", "pricecharting_url", "cover_url"])
@@ -70,6 +71,7 @@ def write_report(comparison: Comparison, titles_by_id: dict[int, str]) -> None:
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--platform", choices=sorted(CONSOLES), default="Xbox 360")
     parser.add_argument("--set-prices", action="store_true")
     parser.add_argument("--overwrite-prices", action="store_true")
     parser.add_argument("--set-editions", action="store_true")
@@ -88,15 +90,16 @@ async def main() -> int:
         overwrite_covers=args.overwrite_covers,
         set_editions=args.set_editions or args.all,
     )
-    s = await run_import(options, on_compare=write_report)
+    report_path = f"pricecharting_report_{args.platform.replace(' ', '_').replace('|', '')}.csv"
+    s = await run_import(options, platform=args.platform, on_compare=lambda c, t: write_report(report_path, c, t))
 
     print(f"Fetched {s.fetched} rows from PriceCharting -> {s.checklist_entries} unique entries")
-    print(f"Xbox 360: {s.baserow_games} games in Baserow")
+    print(f"{args.platform}: {s.baserow_games} games in Baserow")
     print(f"  matched:            {s.matched}")
     print(f"  possible matches:   {len(s.possible_matches)}  (close titles -- rename one side, re-run)")
     print(f"  not in Baserow:     {len(s.missing)}  (mostly PriceCharting hardware/bundles)")
     print(f"  only in Baserow:    {s.only_in_baserow}")
-    print(f"  -> {REPORT_PATH}")
+    print(f"  -> {report_path}")
     verb = "Would change" if s.dry_run else "Changed"
     print(f"\n{verb} {s.games_updated} games: {s.prices_set} prices, {s.covers_set} covers, "
           f"{s.editions_set} editions")

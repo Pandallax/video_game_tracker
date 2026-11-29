@@ -1,9 +1,10 @@
-"""One-time import of Xbox 360 prices, box art and editions from
-PriceCharting into the Games table.
+"""One-time import of prices, box art and editions from PriceCharting into
+the Games table, for whichever Xbox platform PriceCharting has no paid-API
+restriction from working around -- Xbox 360, Xbox One or Xbox Series X|S.
 
 PriceCharting's bulk CSV/API require a paid "Legendary" subscription, so this
-instead walks the public, non-API console listing page
-(https://www.pricecharting.com/console/xbox-360) that each game's existing
+instead walks the public, non-API console listing page (e.g.
+https://www.pricecharting.com/console/xbox-360) that each game's existing
 PriceCharting link already points into -- paginating via the same
 cursor-based "more results" form its own page JS uses (see fetch_console()),
 not a saved/cached copy. robots.txt only disallows /stripe-connect,
@@ -29,8 +30,14 @@ from app.completionator import Comparison, compare, normalize
 from app.schemas import edition_from_value
 
 BASE_URL = "https://www.pricecharting.com"
-CONSOLE_SLUG = "xbox-360"
-PLATFORM = "Xbox 360"
+# Baserow platform name -> PriceCharting console slug. PriceCharting has no
+# separate "Series S" console -- Series X and S share one catalog there,
+# matching this app's single combined "Xbox Series X|S" platform.
+CONSOLES = {
+    "Xbox 360": "xbox-360",
+    "Xbox One": "xbox-one",
+    "Xbox Series X|S": "xbox-series-x",
+}
 USER_AGENT = (
     "video-game-tracker-pricecharting-import/1.0 "
     "(personal hobby project, one-time internal use; contact pandallax@pandallax.com)"
@@ -118,7 +125,7 @@ def unique(entries: list[Entry]) -> list[Entry]:
     return out
 
 
-async def fetch_console(console: str = CONSOLE_SLUG) -> list[Entry]:
+async def fetch_console(console: str) -> list[Entry]:
     """All entries for a console, walking PriceCharting's own cursor pagination."""
     entries: list[Entry] = []
     async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=60) as client:
@@ -161,7 +168,7 @@ class ImportSummary(BaseModel):
     dry_run: bool
     fetched: int  # rows parsed from PriceCharting (games, bundles and hardware alike)
     checklist_entries: int  # after de-duplication
-    baserow_games: int  # Xbox 360 games in Baserow before the import
+    baserow_games: int  # games on this platform in Baserow before the import
     matched: int
     possible_matches: list[PossibleMatch]
     missing: list[str]  # PriceCharting titles with no Baserow match (mostly hardware/bundles, not games)
@@ -246,23 +253,24 @@ def plan_updates(
 
 async def run_import(
     options: ImportOptions,
+    platform: str = "Xbox 360",
     client=None,
     entries: list[Entry] | None = None,
     on_compare=None,
 ) -> ImportSummary:
-    """Fetch the PriceCharting console listing, match it against Baserow's Xbox
-    360 games and (unless dry_run) write the changes."""
+    """Fetch the PriceCharting console listing for `platform`, match it against
+    Baserow's games on that platform and (unless dry_run) write the changes."""
     if client is None:
         from app.baserow.client import baserow_client as client  # lazy: needs .env
 
     if entries is None:
-        entries = await fetch_console()
+        entries = await fetch_console(CONSOLES[platform])
     fetched = len(entries)
     checklist = unique(entries)
 
     rows = await client.list_rows(f.TABLE_GAMES)
     fields = await client.list_fields(f.TABLE_GAMES)
-    platform_rows = [r for r in rows if (r.get(f.G_PLATFORM) or {}).get("value") == PLATFORM]
+    platform_rows = [r for r in rows if (r.get(f.G_PLATFORM) or {}).get("value") == platform]
     row_by_id = {r["id"]: r for r in platform_rows}
     games = [(r["id"], r.get(f.G_TITLE) or "") for r in platform_rows]
 
