@@ -49,6 +49,9 @@ export function AppLayout() {
         <button className="logout-btn" onClick={() => logout()}>
           Log out
         </button>
+        <span className="app-version" title="App version">
+          v{__APP_VERSION__}
+        </span>
       </aside>
       <main className="content">
         <Outlet />
