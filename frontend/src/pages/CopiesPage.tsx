@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { estimateValue, getGame, listGames, type Game, type Platform } from '../api/games'
+import { estimateValue, getGame, listGames, PLATFORMS, type Game, type Platform } from '../api/games'
 import { getMythicStatusBulk } from '../api/achievements'
 import { Cover } from '../components/Cover'
 import { MythicIcon } from '../components/MythicIcon'
@@ -41,6 +41,7 @@ export function CopiesPage() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<Filter>(searchParams.get('filter') === 'needs' ? 'needs' : '')
   const [searchInput, setSearchInput] = useState('')
+  const [consoleFilter, setConsoleFilter] = useState('')
   const [view, setView] = useState<ViewMode>(loadView)
   const [mythicByGame, setMythicByGame] = useState<Map<number, boolean>>(new Map())
   const [uploadingId, setUploadingId] = useState<number | null>(null)
@@ -189,7 +190,14 @@ export function CopiesPage() {
 
   const needsCount = copies.filter((c) => c.needs_price || (c.needs_condition && c.status !== 'Sold')).length
   const search = searchInput.trim().toLowerCase()
+  const copyConsole = (c: Copy) => (c.game_id != null ? gameById.get(c.game_id)?.platform : null) ?? c.platform
+  const consoleCounts = new Map<string, number>()
+  for (const c of copies) {
+    const p = copyConsole(c)
+    if (p) consoleCounts.set(p, (consoleCounts.get(p) ?? 0) + 1)
+  }
   const shown = copies
+    .filter((c) => !consoleFilter || copyConsole(c) === consoleFilter)
     .filter((c) =>
       filter === 'needs'
         ? c.needs_price || (c.needs_condition && c.status !== 'Sold')
@@ -309,6 +317,14 @@ export function CopiesPage() {
             onKeyDown={(e) => e.key === 'Escape' && setSearchInput('')}
             aria-label="Search copies"
           />
+          <select value={consoleFilter} onChange={(e) => setConsoleFilter(e.target.value)} aria-label="Filter by console">
+            <option value="">All consoles</option>
+            {PLATFORMS.map((p) => (
+              <option key={p} value={p}>
+                {p} ({consoleCounts.get(p) ?? 0})
+              </option>
+            ))}
+          </select>
           <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Filter copies">
             <option value="">All copies</option>
             {STATUSES.map((s) => (
@@ -337,7 +353,13 @@ export function CopiesPage() {
       {loading ? (
         <p>Loading...</p>
       ) : shown.length === 0 ? (
-        <p className="muted">{search ? `No copies match “${search}”.` : 'No copies yet.'}</p>
+        <p className="muted">
+          {search
+            ? `No copies match “${search}”${consoleFilter ? ` on ${consoleFilter}` : ''}.`
+            : consoleFilter || filter
+              ? 'No copies match these filters.'
+              : 'No copies yet.'}
+        </p>
       ) : view === 'cards' ? (
         <div className="game-card-grid">
           {shown.map((c) => (
