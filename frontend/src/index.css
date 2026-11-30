@@ -1545,3 +1545,17 @@ button:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.app-version {
+  font-size: 0.75rem;
+  color: #5c6573;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 700px) {
+  /* Top bar on phones: tuck the version beside the title. */
+  .app-version {
+    order: 1;
+    font-size: 0.7rem;
+  }
+}
