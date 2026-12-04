@@ -220,6 +220,23 @@ class AchievementCreate(BaseModel):
     notes: str = ""
 
 
+class AchievementBatchItem(BaseModel):
+    name: str
+    unlocked: bool = False
+    required_for_mythic: bool = True
+    notes: str = ""
+
+
+class AchievementBatchCreate(BaseModel):
+    game_id: int
+    achievements: list[AchievementBatchItem]
+
+
+class AchievementBatchResult(BaseModel):
+    created: list[AchievementOut]
+    skipped_existing: list[str]  # names already recorded for this game (or repeated in the batch)
+
+
 class AchievementUpdate(BaseModel):
     name: str | None = None
     unlocked: bool | None = None

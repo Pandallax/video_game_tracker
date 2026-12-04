@@ -5,6 +5,8 @@ from app.auth.deps import require_auth
 from app.baserow import field_ids as f
 from app.baserow.client import BaserowError, baserow_client
 from app.schemas import (
+    AchievementBatchCreate,
+    AchievementBatchResult,
     AchievementCreate,
     AchievementImportResult,
     AchievementOut,
@@ -93,6 +95,45 @@ async def import_achievements(game_id: int):
         source_url=source_url,
         created=[achievement_row_to_out(r) for r in created_rows],
         skipped_existing=len(entries) - len(to_create),
+    )
+
+
+@router.post("/batch", response_model=AchievementBatchResult, status_code=201)
+async def create_achievements_batch(body: AchievementBatchCreate):
+    """Add several achievements to one game at once (the "Add achievements"
+    dialog). Blank names are ignored; a name that already exists for this
+    game -- or repeats earlier in the same batch -- is skipped (case- and
+    whitespace-insensitive) rather than creating a duplicate."""
+    game = await baserow_client.get_row(f.TABLE_GAMES, body.game_id)
+    if game is None:
+        raise HTTPException(status_code=404, detail="Game not found")
+
+    seen = {a.name.strip().lower() for a in [achievement_row_to_out(r) for r in await _rows_for_game(body.game_id)]}
+    items: list[dict] = []
+    skipped: list[str] = []
+    for a in body.achievements:
+        name = a.name.strip()
+        if not name:
+            continue
+        key = name.lower()
+        if key in seen:
+            skipped.append(name)
+            continue
+        seen.add(key)
+        items.append({
+            f.A_NAME: name,
+            f.A_GAME: [body.game_id],
+            f.A_UNLOCKED: a.unlocked,
+            f.A_REQUIRED_FOR_MYTHIC: a.required_for_mythic,
+            f.A_NOTES: a.notes.strip(),
+        })
+
+    created_rows = []
+    for i in range(0, len(items), BATCH_SIZE):
+        created_rows.extend(await baserow_client.batch_create_rows(f.TABLE_ACHIEVEMENTS, items[i : i + BATCH_SIZE]))
+    return AchievementBatchResult(
+        created=[achievement_row_to_out(r) for r in created_rows],
+        skipped_existing=skipped,
     )
 
 

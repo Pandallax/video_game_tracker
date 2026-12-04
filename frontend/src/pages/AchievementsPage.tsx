@@ -8,7 +8,9 @@ import {
   listAchievements,
   updateAchievement,
   type Achievement,
+  type AchievementBatchResult,
 } from '../api/achievements'
+import { AddAchievementsDialog } from '../components/AddAchievementsDialog'
 
 export function AchievementsPage() {
   const { gameId } = useParams<{ gameId: string }>()
@@ -23,6 +25,7 @@ export function AchievementsPage() {
   const [importing, setImporting] = useState(false)
   const [importResult, setImportResult] = useState('')
   const [importError, setImportError] = useState('')
+  const [bulkAdding, setBulkAdding] = useState(false)
 
   const refresh = () => listAchievements(id).then(setAchievements)
 
@@ -63,6 +66,19 @@ export function AchievementsPage() {
 
   const handleDelete = async (a: Achievement) => {
     await deleteAchievement(a.id)
+    refresh()
+  }
+
+  const handleBulkAdded = (_game: Game, result: AchievementBatchResult) => {
+    setBulkAdding(false)
+    setImportError('')
+    const n = result.created.length
+    const skipped = result.skipped_existing
+    setImportResult(
+      `Added ${n} achievement${n === 1 ? '' : 's'}` +
+        (skipped.length ? ` (already here, skipped: ${skipped.join(', ')})` : '') +
+        '.',
+    )
     refresh()
   }
 
@@ -126,10 +142,16 @@ export function AchievementsPage() {
           Required for Mythic
         </label>
         <button type="submit">Add Achievement</button>
+        <button type="button" className="secondary-button" onClick={() => setBulkAdding(true)} disabled={!game}>
+          Add several…
+        </button>
         <button type="button" className="secondary-button" onClick={handleImport} disabled={importing}>
           {importing ? 'Importing…' : 'Import from Exophase'}
         </button>
       </form>
+      {bulkAdding && game && (
+        <AddAchievementsDialog game={game} onAdded={handleBulkAdded} onClose={() => setBulkAdding(false)} />
+      )}
       {importResult && <p className="muted">{importResult}</p>}
       {importError && <p className="error">{importError}</p>}
 

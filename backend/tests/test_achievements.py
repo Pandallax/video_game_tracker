@@ -67,3 +67,44 @@ def test_bulk_status_groups_by_game_and_skips_gameless_rows(monkeypatch):
     assert set(by_game) == {1, 2}
     assert by_game[1].achieved is True
     assert by_game[2].achieved is False
+
+
+def test_batch_create_skips_blank_existing_and_repeated_names(monkeypatch):
+    from app.routes.achievements import create_achievements_batch
+    from app.schemas import AchievementBatchCreate
+
+    existing = [row(7, False, True) | {f.A_NAME: "Already Here"}]
+    created_payloads: list[dict] = []
+
+    async def fake_get_row(table_id, row_id):
+        return {"id": row_id}
+
+    async def fake_list_rows(table_id):
+        return existing
+
+    async def fake_batch_create(table_id, items):
+        created_payloads.extend(items)
+        return [{"id": 100 + i, **item, f.A_GAME: [{"id": 7}]} for i, item in enumerate(items)]
+
+    monkeypatch.setattr("app.routes.achievements.baserow_client.get_row", fake_get_row)
+    monkeypatch.setattr("app.routes.achievements.baserow_client.list_rows", fake_list_rows)
+    monkeypatch.setattr("app.routes.achievements.baserow_client.batch_create_rows", fake_batch_create)
+
+    body = AchievementBatchCreate(
+        game_id=7,
+        achievements=[
+            {"name": "  New One  ", "unlocked": True, "required_for_mythic": False, "notes": " hard "},
+            {"name": "already here"},
+            {"name": "   "},
+            {"name": "NEW ONE"},
+            {"name": "Second"},
+        ],
+    )
+    result = asyncio.run(create_achievements_batch(body))
+
+    assert [a.name for a in result.created] == ["New One", "Second"]
+    assert result.skipped_existing == ["already here", "NEW ONE"]
+    assert created_payloads[0][f.A_UNLOCKED] is True
+    assert created_payloads[0][f.A_REQUIRED_FOR_MYTHIC] is False
+    assert created_payloads[0][f.A_NOTES] == "hard"
+    assert created_payloads[1][f.A_REQUIRED_FOR_MYTHIC] is True
