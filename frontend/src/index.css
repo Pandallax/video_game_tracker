@@ -1666,3 +1666,23 @@ button:disabled {
   font-size: 0.85rem;
   color: #aab2c0;
 }
+
+/* ---- Dashboard: Mythic by platform ---- */
+
+.progress-bar-stacked {
+  display: flex;
+}
+
+.progress-fill.mythic-fill {
+  background: linear-gradient(90deg, #1f8f68, #4fd8ab);
+}
+
+.progress-fill.mythic-in-progress-fill {
+  background: rgba(79, 216, 171, 0.3);
+}
+
+.heading-mythic-icon {
+  width: 1.4em;
+  height: 1.4em;
+  vertical-align: -0.3em;
+}

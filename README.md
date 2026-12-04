@@ -93,6 +93,11 @@ manual-only prices for the parts it has, capped at CIB.
 
 Completion stats only count `Collection` copies of `Target`-flagged games.
 
+The Dashboard shows, under Completion by platform, a "Mythic by platform"
+tracker (`GET /api/stats/mythic`): of the games counted as owned there
+(targeted, with a Collection copy), how many have Mythic achieved, plus how
+many are in progress (required achievements recorded, not all unlocked).
+
 The Dashboard has a "Scan UPC" button that opens the phone camera
 (`@zxing/browser`) to look up a game by its barcode and jump straight to
 adding a copy. Camera access needs a secure context, which is why the VM

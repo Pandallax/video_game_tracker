@@ -203,6 +203,13 @@ class PlatformStats(BaseModel):
     total: int
 
 
+class PlatformMythicStats(BaseModel):
+    platform: str
+    mythic: int  # owned games whose Mythic is achieved
+    in_progress: int  # owned games with Required for Mythic achievements recorded, not all unlocked yet
+    owned: int  # targeted games with a Collection copy (the same set the completion "owned" counts)
+
+
 class AchievementOut(BaseModel):
     id: int
     name: str
