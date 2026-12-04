@@ -1667,7 +1667,15 @@ button:disabled {
   color: #aab2c0;
 }
 
-/* ---- Dashboard: Mythic by platform ---- */
+/* ---- Dashboard: Mythic bar inside each completion card ---- */
+
+.stat-mythic {
+  margin-top: 0.75rem;
+}
+
+.stat-mythic .stat-pct {
+  margin-top: 0.4rem;
+}
 
 .progress-bar-stacked {
   display: flex;
@@ -1681,8 +1689,3 @@ button:disabled {
   background: rgba(79, 216, 171, 0.3);
 }
 
-.heading-mythic-icon {
-  width: 1.4em;
-  height: 1.4em;
-  vertical-align: -0.3em;
-}

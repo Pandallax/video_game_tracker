@@ -6,7 +6,6 @@ import { listCopies, type Copy } from '../api/copies'
 import { UpcScanner } from '../components/UpcScanner'
 import { Cover } from '../components/Cover'
 import { NeedsAttention } from '../components/NeedsAttention'
-import { MythicIcon } from '../components/MythicIcon'
 
 const RECENT_COUNT = 18
 
@@ -66,6 +65,8 @@ export function DashboardPage() {
         <div className="stats-grid">
           {stats.map((s) => {
             const pct = s.total ? Math.round((s.owned / s.total) * 100) : 0
+            const m = mythic.find((x) => x.platform === s.platform)
+            const mythicPct = m?.owned ? Math.round((m.mythic / m.owned) * 100) : 0
             return (
               <div key={s.platform} className="stat-card">
                 <h3>{s.platform}</h3>
@@ -76,48 +77,27 @@ export function DashboardPage() {
                   <div className="progress-fill" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="stat-pct">{pct}%</p>
+                {m && (
+                  <div className="stat-mythic">
+                    <div
+                      className="progress-bar progress-bar-stacked"
+                      title={`${m.mythic} Mythic, ${m.in_progress} in progress, of ${m.owned} owned`}
+                    >
+                      <div className="progress-fill mythic-fill" style={{ width: `${mythicPct}%` }} />
+                      <div
+                        className="progress-fill mythic-in-progress-fill"
+                        style={{ width: `${m.owned ? (m.in_progress / m.owned) * 100 : 0}%` }}
+                      />
+                    </div>
+                    <p className="stat-pct">
+                      Mythic {mythicPct}% ({m.mythic} / {m.owned})
+                    </p>
+                  </div>
+                )}
               </div>
             )
           })}
         </div>
-      )}
-
-      <h2 className="section-heading">
-        <MythicIcon className="heading-mythic-icon" /> Mythic by platform
-      </h2>
-      {loading ? (
-        <p>Loading...</p>
-      ) : (
-        <>
-          <div className="stats-grid">
-            {mythic.map((m) => {
-              const pct = m.owned ? Math.round((m.mythic / m.owned) * 100) : 0
-              const progressPct = m.owned ? (m.in_progress / m.owned) * 100 : 0
-              return (
-                <div key={m.platform} className="stat-card">
-                  <h3>{m.platform}</h3>
-                  <p className="stat-numbers">
-                    {m.mythic} / {m.owned}
-                  </p>
-                  <div
-                    className="progress-bar progress-bar-stacked"
-                    title={`${m.mythic} Mythic, ${m.in_progress} in progress, of ${m.owned} owned`}
-                  >
-                    <div className="progress-fill mythic-fill" style={{ width: `${pct}%` }} />
-                    <div className="progress-fill mythic-in-progress-fill" style={{ width: `${progressPct}%` }} />
-                  </div>
-                  <p className="stat-pct">
-                    {pct}%{m.in_progress > 0 ? ` · ${m.in_progress} in progress` : ''}
-                  </p>
-                </div>
-              )
-            })}
-          </div>
-          <p className="muted field-hint">
-            Out of the owned games counted above. “In progress” means some Required for Mythic achievements are recorded but
-            not all unlocked. <Link to="/achievements">Go to Achievements →</Link>
-          </p>
-        </>
       )}
 
       {!loading && (
