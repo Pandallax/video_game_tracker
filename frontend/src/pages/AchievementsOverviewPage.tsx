@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { listGames, type Game } from '../api/games'
-import { getMythicStatusBulk, type MythicStatus } from '../api/achievements'
+import { getMythicStatusBulk, type AchievementBatchResult, type MythicStatus } from '../api/achievements'
 import { listCopies } from '../api/copies'
+import { AddAchievementsDialog } from '../components/AddAchievementsDialog'
 import { Cover } from '../components/Cover'
 import { MythicIcon } from '../components/MythicIcon'
 
@@ -24,6 +25,8 @@ export function AchievementsOverviewPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<Game | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [addedMessage, setAddedMessage] = useState<{ game: Game; text: string } | null>(null)
 
   useEffect(() => {
     setLoading(true)
@@ -41,6 +44,22 @@ export function AchievementsOverviewPage() {
       })
       .finally(() => setLoading(false))
   }, [])
+
+  const handleAdded = (game: Game, result: AchievementBatchResult) => {
+    setAdding(false)
+    const n = result.created.length
+    const skipped = result.skipped_existing.length
+    setAddedMessage({
+      game,
+      text:
+        (n ? `Added ${n} achievement${n === 1 ? '' : 's'} to ${game.title}` : `Nothing new added to ${game.title}`) +
+        (skipped ? ` (${skipped} already there, skipped: ${result.skipped_existing.join(', ')})` : '') +
+        '.',
+    })
+    getMythicStatusBulk().then(setStatuses)
+    // A game added here might not be in the list we loaded (e.g. created since).
+    if (!games.some((g) => g.id === game.id)) setGames((gs) => [...gs, game])
+  }
 
   const gameById = useMemo(() => new Map(games.map((g) => [g.id, g])), [games])
 
@@ -97,7 +116,16 @@ export function AchievementsOverviewPage() {
 
   return (
     <div>
-      <h2>Achievements</h2>
+      <div className="page-header">
+        <h2>Achievements</h2>
+        <button onClick={() => setAdding(true)}>+ Add achievements</button>
+      </div>
+      {addedMessage && (
+        <p className="muted">
+          {addedMessage.text} <Link to={`/games/${addedMessage.game.id}/achievements`}>Open its achievements →</Link>
+        </p>
+      )}
+      {adding && <AddAchievementsDialog onAdded={handleAdded} onClose={() => setAdding(false)} />}
 
       <div className="scan-result achievements-summary">
         <div className="stat-block">
@@ -176,8 +204,8 @@ export function AchievementsOverviewPage() {
         <p>Loading...</p>
       ) : rows.length === 0 ? (
         <p className="muted">
-          No achievements recorded yet. Add them from a game's Achievements page (Game List → Achievements), or
-          import a list from Exophase there.
+          No achievements recorded yet. Use “+ Add achievements” above, or import a list from Exophase on a game's
+          Achievements page (Game List → Achievements).
         </p>
       ) : shown.length === 0 ? (
         <p className="muted">No games match “{search}”.</p>

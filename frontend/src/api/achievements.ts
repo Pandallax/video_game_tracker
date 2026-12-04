@@ -59,3 +59,20 @@ export interface AchievementImportResult {
  * Unlocked and Required for Mythic are still yours to set per achievement. */
 export const importAchievements = (gameId: number) =>
   api.post<AchievementImportResult>(`/achievements/import?game_id=${gameId}`)
+
+export interface AchievementBatchItem {
+  name: string
+  unlocked?: boolean
+  required_for_mythic?: boolean
+  notes?: string
+}
+
+export interface AchievementBatchResult {
+  created: Achievement[]
+  /** Names that were already recorded for this game (or repeated in the batch), so not added again. */
+  skipped_existing: string[]
+}
+
+/** Adds several achievements to one game in one go. Blank names are ignored. */
+export const createAchievementsBatch = (gameId: number, achievements: AchievementBatchItem[]) =>
+  api.post<AchievementBatchResult>('/achievements/batch', { game_id: gameId, achievements })

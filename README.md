@@ -76,7 +76,11 @@ each links straight to that copy's editor (Edit on the Copies page).
 - **Achievements** (table 1377): Achievement Name, Game (link), Unlocked,
   Required for Mythic, Notes (e.g. a reminder to record footage for that
   achievement). Entered manually per game via the "Achievements" button on a
-  Game List row (`/games/:id/achievements`). "Mythic" is this app's equivalent
+  Game List row (`/games/:id/achievements`), or several at once with the
+  "+ Add achievements" pop-up on the Achievements overview (pick a game, then
+  type one per row -- Enter adds the next row, and pasting a list of lines
+  makes one row each; also "Add several…" on a game's own page). Names already
+  recorded for that game are skipped (`POST /api/achievements/batch`). "Mythic" is this app's equivalent
   of a Platinum trophy: a game is Mythic once every achievement flagged
   Required for Mythic is Unlocked (achievements that are missable, multiplayer
   no longer obtainable, etc. can be left unflagged so they don't block it) --
