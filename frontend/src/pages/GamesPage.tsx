@@ -86,6 +86,11 @@ export function GamesPage() {
   const [newPrices, setNewPrices] = useState<Partial<Record<PriceKind, string>>>({})
   const [cibRequires, setCibRequires] = useState<CibComponent[]>([...CIB_COMPONENTS])
   const [upc, setUpc] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [addSaving, setAddSaving] = useState(false)
+  const [addError, setAddError] = useState('')
+  const [addedMessage, setAddedMessage] = useState('')
+  const addTitleRef = useRef<HTMLInputElement>(null)
 
   const [editingId, setEditingId] = useState<number | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -177,28 +182,70 @@ export function GamesPage() {
     }
   }
 
-  const handleAdd = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!title.trim()) return
-    await createGame({
-      title: title.trim(),
-      edition,
-      platform,
-      target,
-      prices: Object.fromEntries(
-        Object.entries(newPrices)
-          .filter(([, v]) => v && v.trim() !== '')
-          .map(([k, v]) => [k, Number(v)]),
-      ),
-      cib_requires: cibRequires,
-      upc: upc.trim(),
-    })
+  const resetNewGame = () => {
     setTitle('')
     setEdition('')
     setNewPrices({})
     setCibRequires([...CIB_COMPONENTS])
     setUpc('')
-    refresh()
+    setAddError('')
+  }
+
+  const openAdd = () => {
+    resetNewGame()
+    setAdding(true)
+  }
+
+  const closeAdd = () => {
+    if (!addSaving) setAdding(false)
+  }
+
+  // Escape closes the Add game pop-up; the title box gets focus when it opens.
+  useEffect(() => {
+    if (!adding) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeAdd()
+    window.addEventListener('keydown', onKey)
+    window.setTimeout(() => addTitleRef.current?.focus(), 0)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adding, addSaving])
+
+  /** Save the new game. With keepOpen the pop-up stays up, cleared, for the next one
+   * (platform, Target and CIB requires are kept since a batch usually shares them). */
+  const handleAdd = async (e: FormEvent | null, keepOpen = false) => {
+    e?.preventDefault()
+    const name = title.trim()
+    if (!name) {
+      setAddError('Title is required')
+      return
+    }
+    const prices: Partial<Record<PriceKind, number>> = {}
+    for (const [k, v] of Object.entries(newPrices) as [PriceKind, string | undefined][]) {
+      if (!v || v.trim() === '') continue
+      const n = Number(v)
+      if (Number.isNaN(n) || n < 0) {
+        setAddError(`${PRICE_LABELS[k]} price must be a number`)
+        return
+      }
+      prices[k] = n
+    }
+    setAddSaving(true)
+    setAddError('')
+    try {
+      await createGame({ title: name, edition, platform, target, prices, cib_requires: cibRequires, upc: upc.trim() })
+      setAddedMessage(`Added ${name} (${platform}).`)
+      setTitle('')
+      setEdition('')
+      setNewPrices({})
+      setUpc('')
+      if (keepOpen) window.setTimeout(() => addTitleRef.current?.focus(), 0)
+      else setAdding(false)
+      refresh()
+    } catch (err) {
+      setAddError(err instanceof Error ? err.message : 'Save failed')
+    } finally {
+      setAddSaving(false)
+    }
   }
 
   const toggleNewCibComponent = (component: CibComponent) => {
@@ -560,40 +607,102 @@ export function GamesPage() {
 
   return (
     <div>
-      <h2>Game List</h2>
+      <div className="page-header">
+        <h2>Game List</h2>
+        <button onClick={openAdd}>+ Add game</button>
+      </div>
 
-      <form className="inline-form" onSubmit={handleAdd}>
-        <input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
-        {editionPicker(edition, setEdition)}
-        {platformPicker(platform, setPlatform)}
-        <label className="checkbox-label">
-          <input type="checkbox" checked={target} onChange={(e) => setTarget(e.target.checked)} />
-          Target
-        </label>
-        {priceKinds.map((k) => (
-          <input
-            key={k}
-            className="price-input"
-            placeholder={`${PRICE_LABELS[k]} $`}
-            title={PRICE_DESCRIPTIONS[k]}
-            type="number"
-            step="0.01"
-            value={newPrices[k] ?? ''}
-            onChange={(e) => setNewPrices((prev) => ({ ...prev, [k]: e.target.value }))}
-          />
-        ))}
-        <input placeholder="UPC" value={upc} onChange={(e) => setUpc(e.target.value)} />
-        <span className="cib-picker">
-          CIB requires:
-          {CIB_COMPONENTS.map((c) => (
-            <label key={c} className="checkbox-label">
-              <input type="checkbox" checked={cibRequires.includes(c)} onChange={() => toggleNewCibComponent(c)} />
-              {c}
-            </label>
-          ))}
-        </span>
-        <button type="submit">Add Game</button>
-      </form>
+      {addedMessage && <p className="muted">{addedMessage}</p>}
+
+      {adding && (
+        <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && closeAdd()}>
+          <form
+            className="dialog add-game-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-game-title"
+            onSubmit={(e) => handleAdd(e)}
+          >
+            <h3 id="add-game-title">Add game</h3>
+            <div className="add-game-fields">
+              <label className="card-field add-game-wide">
+                <span>Title</span>
+                <input
+                  ref={addTitleRef}
+                  className="edit-input"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Halo 3"
+                />
+              </label>
+              <label className="card-field">
+                <span>Platform</span>
+                {platformPicker(platform, setPlatform, 'edit-input')}
+              </label>
+              {editions.configured && (
+                <label className="card-field">
+                  <span>Edition</span>
+                  {editionPicker(edition, setEdition, 'edit-input')}
+                </label>
+              )}
+              <label className="card-field">
+                <span>UPC</span>
+                <input className="edit-input" value={upc} onChange={(e) => setUpc(e.target.value)} placeholder="Optional" />
+              </label>
+              <label className="checkbox-label add-game-check">
+                <input type="checkbox" checked={target} onChange={(e) => setTarget(e.target.checked)} />
+                Target (this is the printing being chased)
+              </label>
+            </div>
+
+            <h4 className="add-game-section">Prices</h4>
+            <div className="add-game-fields">
+              {priceKinds.map((k) => (
+                <label key={k} className="card-field" title={PRICE_DESCRIPTIONS[k]}>
+                  <span>{PRICE_LABELS[k]} $</span>
+                  <input
+                    className="edit-input"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="Optional"
+                    value={newPrices[k] ?? ''}
+                    onChange={(e) => setNewPrices((prev) => ({ ...prev, [k]: e.target.value }))}
+                  />
+                </label>
+              ))}
+            </div>
+
+            <h4 className="add-game-section">CIB requires</h4>
+            <div className="cib-picker">
+              {CIB_COMPONENTS.map((c) => (
+                <label key={c} className="checkbox-label">
+                  <input type="checkbox" checked={cibRequires.includes(c)} onChange={() => toggleNewCibComponent(c)} />
+                  {c}
+                </label>
+              ))}
+            </div>
+
+            {addError && <p className="error">{addError}</p>}
+            <div className="dialog-actions">
+              <button type="button" className="secondary-button" onClick={closeAdd} disabled={addSaving}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => handleAdd(null, true)}
+                disabled={addSaving}
+              >
+                Add &amp; start another
+              </button>
+              <button type="submit" disabled={addSaving}>
+                {addSaving ? 'Saving…' : 'Add game'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <div className="filter-row">
         <div className="filter-group">
