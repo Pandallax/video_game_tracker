@@ -1666,3 +1666,26 @@ button:disabled {
   font-size: 0.85rem;
   color: #aab2c0;
 }
+
+/* ---- Dashboard: Mythic bar inside each completion card ---- */
+
+.stat-mythic {
+  margin-top: 0.75rem;
+}
+
+.stat-mythic .stat-pct {
+  margin-top: 0.4rem;
+}
+
+.progress-bar-stacked {
+  display: flex;
+}
+
+.progress-fill.mythic-fill {
+  background: linear-gradient(90deg, #1f8f68, #4fd8ab);
+}
+
+.progress-fill.mythic-in-progress-fill {
+  background: rgba(79, 216, 171, 0.3);
+}
+

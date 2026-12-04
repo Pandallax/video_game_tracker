@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getCompletion, type PlatformStats } from '../api/stats'
+import { getCompletion, getMythicByPlatform, type PlatformMythicStats, type PlatformStats } from '../api/stats'
 import { getGameByUpc, listGames, type Game } from '../api/games'
 import { listCopies, type Copy } from '../api/copies'
 import { UpcScanner } from '../components/UpcScanner'
@@ -13,6 +13,7 @@ type ScanResult = { game: Game; copies: Copy[] } | { notFoundUpc: string } | nul
 
 export function DashboardPage() {
   const [stats, setStats] = useState<PlatformStats[]>([])
+  const [mythic, setMythic] = useState<PlatformMythicStats[]>([])
   const [recent, setRecent] = useState<Copy[]>([])
   const [allCopies, setAllCopies] = useState<Copy[]>([])
   const [gamesById, setGamesById] = useState<Map<number, Game>>(new Map())
@@ -22,9 +23,10 @@ export function DashboardPage() {
   const [looking, setLooking] = useState(false)
 
   useEffect(() => {
-    Promise.all([getCompletion(), listCopies(), listGames()])
-      .then(([completion, copies, games]) => {
+    Promise.all([getCompletion(), listCopies(), listGames(), getMythicByPlatform()])
+      .then(([completion, copies, games, mythicStats]) => {
         setStats(completion)
+        setMythic(mythicStats)
         setAllCopies(copies)
         // Baserow row ids are increasing, so highest id = most recently added.
         setRecent(
@@ -63,6 +65,8 @@ export function DashboardPage() {
         <div className="stats-grid">
           {stats.map((s) => {
             const pct = s.total ? Math.round((s.owned / s.total) * 100) : 0
+            const m = mythic.find((x) => x.platform === s.platform)
+            const mythicPct = m?.owned ? Math.round((m.mythic / m.owned) * 100) : 0
             return (
               <div key={s.platform} className="stat-card">
                 <h3>{s.platform}</h3>
@@ -73,6 +77,23 @@ export function DashboardPage() {
                   <div className="progress-fill" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="stat-pct">{pct}%</p>
+                {m && (
+                  <div className="stat-mythic">
+                    <div
+                      className="progress-bar progress-bar-stacked"
+                      title={`${m.mythic} Mythic, ${m.in_progress} in progress, of ${m.owned} owned`}
+                    >
+                      <div className="progress-fill mythic-fill" style={{ width: `${mythicPct}%` }} />
+                      <div
+                        className="progress-fill mythic-in-progress-fill"
+                        style={{ width: `${m.owned ? (m.in_progress / m.owned) * 100 : 0}%` }}
+                      />
+                    </div>
+                    <p className="stat-pct">
+                      Mythic {mythicPct}% ({m.mythic} / {m.owned})
+                    </p>
+                  </div>
+                )}
               </div>
             )
           })}
